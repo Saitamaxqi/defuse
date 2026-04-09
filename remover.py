@@ -9,7 +9,7 @@ ATTACKER_IP = "127.0.0.1"
 
 FILE_PATHS = [
     r"C:\Users\Ahmed\Documents\maltrack\maltrack.exe",
-    r"C:\Users\Ahmed\Downloads\mal-track.exe"
+    r"C:\Users\Ahmed\Downloads\mal-track\mal-track.exe"
 ]
 
 
