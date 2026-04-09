@@ -3,43 +3,46 @@ import time
 import psutil
 import winreg
 
-MALWARE_NAME = "maltrack.exe"
+MALWARE_NAMES = ["maltrack.exe", "mal-track.exe"]
 REG_NAME = "Mal-Track"
-FILE_PATH = r"C:\Users\Ahmed\Documents\maltrack\maltrack.exe"
 ATTACKER_IP = "127.0.0.1"
 
+FILE_PATHS = [
+    r"C:\Users\Ahmed\Documents\maltrack\maltrack.exe",
+    r"C:\Users\Ahmed\Downloads\mal-track.exe"
+]
 
-def normalize_path(p):
-    if not p:
+
+def normalize_path(path):
+    if not path:
         return ""
-    return os.path.normcase(os.path.normpath(p.strip().strip('"')))
+    return os.path.normcase(os.path.normpath(path.strip().strip('"')))
 
 
 def kill_malware():
     print("[*] Scanning processes...")
     killed_any = False
-    target_path = normalize_path(FILE_PATH)
+    normalized_targets = [normalize_path(path) for path in FILE_PATHS]
 
     for proc in psutil.process_iter(['pid', 'name', 'exe', 'cmdline']):
         try:
             pid = proc.info.get('pid')
-            name = proc.info.get('name') or ""
-            exe = proc.info.get('exe') or ""
-            cmdline = " ".join(proc.info.get('cmdline') or [])
+            name = (proc.info.get('name') or "").lower()
+            exe = normalize_path(proc.info.get('exe') or "")
+            cmdline = normalize_path(" ".join(proc.info.get('cmdline') or []))
 
-            name_match = name.lower() == MALWARE_NAME.lower()
-            exe_match = normalize_path(exe) == target_path
-            cmd_match = target_path and target_path in normalize_path(cmdline)
+            name_match = name in [n.lower() for n in MALWARE_NAMES]
+            exe_match = exe in normalized_targets
+            cmd_match = any(target and target in cmdline for target in normalized_targets)
 
             if name_match or exe_match or cmd_match:
-                print(f"[+] Found malware process: PID={pid}, Name={name}, EXE={exe}")
+                print(f"[+] Found malware process: PID={pid}, Name={proc.info.get('name')}, EXE={proc.info.get('exe')}")
                 proc.kill()
                 try:
                     proc.wait(timeout=3)
+                    print(f"[+] Killed process PID={pid}")
                 except psutil.TimeoutExpired:
                     print(f"[!] Process PID={pid} did not exit in time.")
-                else:
-                    print(f"[+] Killed process PID={pid}")
                 killed_any = True
 
         except (psutil.NoSuchProcess, psutil.AccessDenied):
@@ -97,32 +100,39 @@ def remove_registry():
 
     for root, subkey, label in locations:
         for wow_flag, wow_name in wow_flags:
-            ok = delete_registry_value(
+            removed = delete_registry_value(
                 root,
                 subkey,
                 REG_NAME,
                 wow_flag,
                 f"{label} ({wow_name})"
             )
-            if ok:
+            if removed:
                 removed_any = True
 
     if not removed_any:
         print("[-] No registry persistence removed.")
 
 
-def delete_file():
-    print("[*] Deleting malware file...")
-    try:
-        if os.path.exists(FILE_PATH):
-            os.remove(FILE_PATH)
-            print(f"[+] Deleted file: {FILE_PATH}")
-        else:
-            print("[-] Malware file not found.")
-    except PermissionError as e:
-        print(f"[!] File delete permission error: {e}")
-    except Exception as e:
-        print(f"[!] Failed to delete file: {e}")
+def delete_files():
+    print("[*] Deleting malware files...")
+    deleted_any = False
+
+    for path in FILE_PATHS:
+        try:
+            if os.path.exists(path):
+                os.remove(path)
+                print(f"[+] Deleted file: {path}")
+                deleted_any = True
+            else:
+                print(f"[-] File not found: {path}")
+        except PermissionError as e:
+            print(f"[!] File delete permission error for {path}: {e}")
+        except Exception as e:
+            print(f"[!] Failed to delete {path}: {e}")
+
+    if not deleted_any:
+        print("[-] No malware files were deleted.")
 
 
 def show_attacker_ip():
@@ -136,6 +146,6 @@ if __name__ == "__main__":
     remove_registry()
     time.sleep(1)
     kill_malware()
-    delete_file()
+    delete_files()
     show_attacker_ip()
     print("=== Malware Removal Program Finished ===")
